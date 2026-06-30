@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>审计底稿自查器</title>
+  <meta name="description" content="审计工作底稿符合性检查工具：规则引擎（公式错误、勾稽校验、借贷平衡等）+ AI 符合性复核，纯前端，文件不上传。">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header>
+  <div class="header-inner">
+    <div class="header-brand">
+      <h1>审计底稿自查器</h1>
+      <p class="header-sub">底稿符合性检查工具 &nbsp;·&nbsp; 所有计算在浏览器本地完成，文件不上传</p>
+    </div>
+    <button class="btn-icon" id="btn-settings" aria-label="打开设置" title="设置（AI 接口 / 容差阈值）">⚙</button>
+  </div>
+</header>
+
+<!-- 设置面板 -->
+<div id="settings-panel" class="settings-panel" hidden>
+  <div class="settings-inner">
+    <h2 class="settings-title">设置</h2>
+    <div class="settings-grid">
+
+      <div class="setting-row">
+        <label for="input-tolerance">数值勾稽容差</label>
+        <div>
+          <input type="number" id="input-tolerance" value="0.01" step="0.001" min="0">
+          <div class="setting-hint">合计差额小于此值视为通过（默认 0.01）</div>
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <label for="input-coverage">函证覆盖率阈值</label>
+        <div>
+          <div class="input-suffix-wrap">
+            <input type="number" id="input-coverage" value="70" step="1" min="0" max="100">
+            <span class="input-suffix">%</span>
+          </div>
+          <div class="setting-hint">覆盖率低于此值报警（默认 70%）</div>
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <label>AI 接口模式</label>
+        <div>
+          <div class="toggle-group" role="group" aria-label="选择 AI 调用模式">
+            <button class="toggle-btn active" data-mode="manual" id="btn-mode-manual">手动模式</button>
+            <button class="toggle-btn" data-mode="direct" id="btn-mode-direct">直连模式</button>
+          </div>
+          <div class="setting-hint">手动：复制提示词到网页 AI；直连：填 API Key 直接调用（可能受 CORS 限制）</div>
+        </div>
+      </div>
+
+      <div id="direct-settings" class="direct-settings" hidden>
+        <div class="setting-row">
+          <label for="input-baseurl">API 地址</label>
+          <input type="url" id="input-baseurl" value="https://api.deepseek.com/v1" placeholder="https://api.deepseek.com/v1">
+        </div>
+        <div class="setting-row">
+          <label for="input-model">模型名称</label>
+          <input type="text" id="input-model" value="deepseek-chat" placeholder="deepseek-chat">
+        </div>
+        <div class="setting-row">
+          <label for="input-apikey">API Key</label>
+          <input type="password" id="input-apikey" placeholder="sk-...（仅存储在浏览器本地，不发送到任何服务器）">
+        </div>
+      </div>
+
+    </div>
+    <div class="settings-footer">
+      <button class="btn-primary" id="btn-save-settings">保存</button>
+      <button class="btn-ghost" id="btn-close-settings">关闭</button>
+    </div>
+  </div>
+</div>
+
+<main>
+
+  <!-- 第一步：上传文件 -->
+  <section class="upload-section">
+    <div class="section-label">第一步 · 上传文件</div>
+    <div class="upload-grid">
+
+      <!-- 审计底稿 -->
+      <div class="dropzone" id="drop-workpaper" tabindex="0" role="button"
+           aria-label="上传审计工作底稿（.xlsx，必填）">
+        <input type="file" id="file-workpaper" accept=".xlsx" hidden aria-hidden="true">
+        <div class="dropzone-icon" aria-hidden="true">📊</div>
+        <div class="dropzone-title">审计工作底稿 <span class="required">必填</span></div>
+        <div class="dropzone-sub">仅支持 .xlsx 格式 · 拖拽或点击上传</div>
+        <div class="dropzone-file" id="wp-file-info" hidden></div>
+        <div class="dropzone-error" id="wp-error" role="alert" hidden></div>
+      </div>
+
+      <!-- 甲方要求 -->
+      <div class="dropzone dropzone-optional" id="drop-requirements" tabindex="0" role="button"
+           aria-label="上传甲方要求文件（.docx 或 .pdf，可选）">
+        <input type="file" id="file-requirements" accept=".docx,.pdf" hidden aria-hidden="true">
+        <div class="dropzone-icon" aria-hidden="true">📄</div>
+        <div class="dropzone-title">甲方要求 / 委托书 <span class="optional">可选</span></div>
+        <div class="dropzone-sub">支持 .docx 或 .pdf · 拖拽或点击上传</div>
+        <div class="dropzone-hint">上传后 AI 将逐条对照要求检查底稿；不上传则 AI 仅做实质性复核</div>
+        <div class="dropzone-file" id="req-file-info" hidden></div>
+        <div class="dropzone-error" id="req-error" role="alert" hidden></div>
+      </div>
+
+    </div>
+    <div class="sample-hint">
+      没有文件？
+      <a href="sample/应收账款审计底稿+教学样板.xlsx" class="link-sample" download>下载示例底稿</a>
+      试用（应收账款审计工作底稿教学样板）
+    </div>
+  </section>
+
+  <!-- 重要性水平（可选） -->
+  <div class="materiality-row">
+    <div class="mat-field">
+      <label for="input-materiality" class="mat-field-label">重要性水平（整体）</label>
+      <input type="text" id="input-materiality" class="materiality-input" placeholder="留空则不启用" autocomplete="off">
+    </div>
+    <div class="mat-arrow">→ 75% →</div>
+    <div class="mat-field">
+      <label for="input-perf-materiality" class="mat-field-label">可容忍错报</label>
+      <input type="text" id="input-perf-materiality" class="materiality-input" placeholder="留空按75%自动推算" autocomplete="off">
+    </div>
+    <div class="mat-hint">支持千分位输入，数值将自动记住</div>
+  </div>
+
+  <!-- 第二步：开始检查 -->
+  <div class="run-section">
+    <button class="btn-run" id="btn-run" disabled aria-disabled="true">
+      <span class="btn-run-label">开始自查</span>
+    </button>
+    <div class="run-status" id="run-status" aria-live="polite" aria-atomic="true"></div>
+  </div>
+
+  <!-- 结果区域（检查前隐藏） -->
+  <section class="results-section" id="results-section" hidden aria-label="检查结果">
+
+    <!-- 科目识别条 -->
+    <div class="subject-detection" id="subject-detection" aria-live="polite"></div>
+
+    <!-- 汇总条 -->
+    <div class="summary-bar" id="summary-bar" aria-label="问题汇总">
+      <div class="summary-inner">
+        <div class="summary-title">检查结果</div>
+        <div class="summary-stats" id="summary-stats" aria-live="polite"></div>
+      </div>
+      <div class="summary-extra" id="summary-extra" hidden>
+        <div class="status-summary" id="status-summary" aria-live="polite"></div>
+        <div class="error-total-row" id="error-total-row" hidden></div>
+      </div>
+    </div>
+
+    <!-- 符合性矩阵（AI 处理后才显示） -->
+    <div class="conformance-section" id="conformance-section" hidden>
+      <h2 class="section-heading">要求符合性矩阵</h2>
+      <div class="conformance-table-wrap">
+        <table class="conformance-table" aria-label="甲方要求符合性对照">
+          <thead>
+            <tr>
+              <th>甲方要求（摘要）</th>
+              <th>状态</th>
+              <th>底稿证据</th>
+              <th>差距</th>
+              <th>改进建议</th>
+            </tr>
+          </thead>
+          <tbody id="conformance-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 认定覆盖矩阵 -->
+    <div class="assertion-matrix-section" id="assertion-matrix-section" hidden>
+      <h2 class="section-heading">认定覆盖矩阵</h2>
+      <div id="assertion-matrix-list"></div>
+    </div>
+
+    <!-- AI 符合性复核 -->
+    <div class="ai-section" id="ai-section">
+      <h2 class="section-heading">AI 符合性复核</h2>
+      <div class="ai-mode-info" id="ai-mode-info"></div>
+
+      <!-- 手动模式 -->
+      <div id="manual-mode-panel">
+        <div class="manual-instructions">
+          <p>将下方提示词复制，粘贴到
+            <a href="https://chat.deepseek.com" target="_blank" rel="noopener noreferrer">DeepSeek</a>、
+            <a href="https://claude.ai" target="_blank" rel="noopener noreferrer">Claude</a> 或
+            <a href="https://chatgpt.com" target="_blank" rel="noopener noreferrer">ChatGPT</a>
+            等 AI 对话界面，获取返回后将 JSON 内容粘贴到下方输入框。
+          </p>
+        </div>
+        <div class="prompt-actions">
+          <button class="btn-secondary" id="btn-copy-prompt">复制提示词</button>
+          <button class="btn-ghost btn-sm" id="btn-toggle-prompt">查看提示词 ▼</button>
+        </div>
+        <div class="prompt-preview" id="prompt-preview" hidden>
+          <pre id="prompt-content" class="prompt-text"></pre>
+        </div>
+        <div class="paste-section">
+          <label for="ai-response-input" class="paste-label">将 AI 返回的 JSON 粘贴到此处：</label>
+          <textarea id="ai-response-input" class="paste-textarea"
+            placeholder="将 AI 回复内容粘贴到这里（工具会自动提取 JSON 部分，不需要手动截取）…"></textarea>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+            <button class="btn-primary" id="btn-parse-ai">解析并合并结果</button>
+            <span style="font-size:.78rem;color:var(--text-3)">解析后结果会合并到下方问题清单，并显示符合性矩阵</span>
+          </div>
+          <div class="ai-parse-error" id="ai-parse-error" role="alert" hidden></div>
+        </div>
+      </div>
+
+      <!-- 直连模式 -->
+      <div id="direct-mode-panel" hidden>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">
+          <button class="btn-primary" id="btn-call-ai">一键调用 AI 复核</button>
+          <span style="font-size:.78rem;color:var(--text-3)">需要在设置中填入 API Key；如遇 CORS 问题请改用手动模式</span>
+        </div>
+        <div class="ai-calling-status" id="ai-calling-status" aria-live="polite"></div>
+        <div class="cors-hint" id="cors-hint" hidden>
+          <strong>直连被浏览器拦截（CORS）</strong><br>
+          浏览器安全策略阻止了对 AI 接口的直接请求。解决方法：<br>
+          ① 改用<strong>手动模式</strong>（复制提示词到网页 AI）；<br>
+          ② 参考 README 搭建 Cloudflare Worker 代理，将 API 地址改为代理地址。<br>
+          <button class="btn-ghost btn-sm" id="btn-switch-to-manual" style="margin-top:8px;">切换到手动模式</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 问题清单 -->
+    <div class="findings-section" id="findings-section">
+      <div class="findings-header">
+        <h2 class="section-heading">问题清单</h2>
+        <div class="findings-header-right">
+          <div class="filter-bar" id="filter-bar" role="group" aria-label="按严重度/来源筛选">
+            <button class="filter-btn active" data-filter="all">全部</button>
+            <button class="filter-btn sev-高" data-filter="sev-高">■ 高</button>
+            <button class="filter-btn sev-中" data-filter="sev-中">■ 中</button>
+            <button class="filter-btn sev-低" data-filter="sev-低">■ 低</button>
+            <button class="filter-btn" data-filter="src-rule">规则引擎</button>
+            <button class="filter-btn" data-filter="src-ai">AI</button>
+            <button class="filter-btn" data-filter="status-pending">待处理</button>
+            <button class="filter-btn" data-filter="status-handled">已处理/不适用</button>
+          </div>
+          <button class="btn-ghost btn-sm" id="btn-reset-statuses">重置全部状态</button>
+        </div>
+      </div>
+      <div class="findings-list" id="findings-list" aria-live="polite"></div>
+      <div class="no-findings" id="no-findings" hidden>✓ 当前筛选条件下未发现问题</div>
+    </div>
+
+    <!-- 导出 -->
+    <div class="export-bar">
+      <button class="btn-secondary" id="btn-export-md">导出 Markdown</button>
+      <button class="btn-secondary" id="btn-export-json">导出 JSON</button>
+    </div>
+
+  </section>
+
+  <!-- 科目审计要点速查面板 -->
+  <div class="knowledge-panel" id="knowledge-panel" hidden>
+    <button class="knowledge-toggle" id="knowledge-toggle">科目审计要点速查 ▼</button>
+    <div class="knowledge-content" id="knowledge-content" hidden>
+      <div class="knowledge-select-row">
+        <label for="knowledge-select">选择科目：</label>
+        <select id="knowledge-select"></select>
+      </div>
+      <div class="knowledge-detail" id="knowledge-detail"></div>
+    </div>
+  </div>
+
+</main>
+
+<footer>
+  <div class="footer-inner">
+    <span>审计底稿自查器 · 纯前端工具 · 底稿文件仅在本地浏览器中处理，不上传任何服务器</span>
+    <span class="footer-sep">·</span>
+    <a href="README.md" class="footer-link">使用说明</a>
+  </div>
+</footer>
+
+<script src="vendor/xlsx.full.min.js"></script>
+<script src="vendor/mammoth.browser.min.js"></script>
+<script src="vendor/pdf.min.js"></script>
+<script src="audit_knowledge.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
