@@ -116,18 +116,76 @@
     </div>
   </section>
 
-  <!-- 重要性水平（可选） -->
+  <!-- 分析性程序：试算平衡表（可选） -->
+  <div class="ap-upload-section">
+    <div class="ap-upload-label">分析性程序（可选）· 上传试算平衡表/比较财报，自动计算财务比率与异常预警</div>
+    <div class="ap-upload-inner">
+      <div class="dropzone dropzone-optional dropzone-compact" id="drop-tb" tabindex="0" role="button"
+           aria-label="上传试算平衡表（.xlsx，可选）">
+        <input type="file" id="file-tb" accept=".xlsx" hidden aria-hidden="true">
+        <div class="dropzone-icon" aria-hidden="true">📈</div>
+        <div class="dropzone-title">试算平衡表 / 比较财报 <span class="optional">可选</span></div>
+        <div class="dropzone-sub">.xlsx · 需含科目名称、本期金额、上期金额三列</div>
+        <div class="dropzone-file" id="tb-file-info" hidden></div>
+        <div class="dropzone-error" id="tb-error" role="alert" hidden></div>
+      </div>
+      <div id="ap-col-map-section" class="ap-col-map-panel" hidden></div>
+      <div id="ap-run-row" class="ap-run-row" hidden>
+        <button class="btn-secondary" id="btn-run-ap">运行分析性程序</button>
+        <label class="ap-industry-label">行业毛利率参考（可选）：
+          <input type="text" id="ap-industry-margin" class="ap-industry-input" placeholder="如 35%">
+        </label>
+        <div id="ap-status" class="ap-status"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 会计分录测试（JET，可选） -->
+  <div class="ap-upload-section jet-upload-section">
+    <div class="ap-upload-label">会计分录测试 JET（可选）· 上传序时账/凭证明细，全量筛查异常凭证</div>
+    <div class="jet-privacy-notice">🔒 全量数据仅在浏览器本地解析与计算，不会上传到任何服务器。</div>
+    <div class="ap-upload-inner">
+      <div class="dropzone dropzone-optional dropzone-compact" id="drop-jet" tabindex="0" role="button"
+           aria-label="上传序时账/凭证明细（.xlsx，可选）">
+        <input type="file" id="file-jet" accept=".xlsx" hidden aria-hidden="true">
+        <div class="dropzone-icon" aria-hidden="true">📒</div>
+        <div class="dropzone-title">序时账 / 凭证明细 <span class="optional">可选</span></div>
+        <div class="dropzone-sub">.xlsx · 需含日期、凭证号、科目、借方、贷方等列</div>
+        <div class="dropzone-file" id="jet-file-info" hidden></div>
+        <div class="dropzone-error" id="jet-error" role="alert" hidden></div>
+      </div>
+      <div id="jet-col-map-section" class="ap-col-map-panel" hidden></div>
+      <div id="jet-run-row" class="ap-run-row" hidden>
+        <button class="btn-secondary" id="btn-run-jet">运行会计分录测试</button>
+        <label class="ap-industry-label">资产负债表日（可选）：
+          <input type="text" id="jet-period-end" class="ap-industry-input" placeholder="如 2024-12-31" style="width:110px">
+        </label>
+        <label class="ap-industry-label">敏感人员名单（可选，逗号分隔）：
+          <input type="text" id="jet-sensitive-names" class="ap-industry-input" placeholder="如 总经理,董事长" style="width:160px">
+        </label>
+        <div id="jet-status" class="ap-status"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 重要性水平（三级，可选） -->
   <div class="materiality-row">
     <div class="mat-field">
-      <label for="input-materiality" class="mat-field-label">重要性水平（整体）</label>
+      <label for="input-materiality" class="mat-field-label">财务报表整体重要性</label>
       <input type="text" id="input-materiality" class="materiality-input" placeholder="留空则不启用" autocomplete="off">
     </div>
     <div class="mat-arrow">→ 75% →</div>
     <div class="mat-field">
-      <label for="input-perf-materiality" class="mat-field-label">可容忍错报</label>
-      <input type="text" id="input-perf-materiality" class="materiality-input" placeholder="留空按75%自动推算" autocomplete="off">
+      <label for="input-perf-materiality" class="mat-field-label">实际执行的重要性</label>
+      <input type="text" id="input-perf-materiality" class="materiality-input" placeholder="留空按75%推算" autocomplete="off">
     </div>
-    <div class="mat-hint">支持千分位输入，数值将自动记住</div>
+    <div class="mat-arrow">→ 5% →</div>
+    <div class="mat-field">
+      <label for="input-trivial-materiality" class="mat-field-label">明显微小临界值</label>
+      <input type="text" id="input-trivial-materiality" class="materiality-input" placeholder="留空按5%推算" autocomplete="off">
+    </div>
+    <div class="mat-cascade-display" id="mat-cascade-display" hidden></div>
+    <div class="mat-hint">支持千分位输入，留空自动推算，数值记在本地</div>
   </div>
 
   <!-- 第二步：开始检查 -->
@@ -244,6 +302,8 @@
             <button class="filter-btn sev-低" data-filter="sev-低">■ 低</button>
             <button class="filter-btn" data-filter="src-rule">规则引擎</button>
             <button class="filter-btn" data-filter="src-ai">AI</button>
+            <button class="filter-btn" data-filter="src-ap">分析性程序</button>
+            <button class="filter-btn" data-filter="src-jet">会计分录测试</button>
             <button class="filter-btn" data-filter="status-pending">待处理</button>
             <button class="filter-btn" data-filter="status-handled">已处理/不适用</button>
           </div>
@@ -254,12 +314,77 @@
       <div class="no-findings" id="no-findings" hidden>✓ 当前筛选条件下未发现问题</div>
     </div>
 
+    <!-- 错报汇总表 -->
+    <div class="ms-section" id="misstatements-section" hidden>
+      <div class="ms-header">
+        <h2 class="section-heading">错报汇总表（完成阶段）</h2>
+        <button class="btn-ghost btn-sm" id="btn-add-misstatement">＋ 手动添加错报</button>
+      </div>
+      <div class="ms-table-wrap">
+        <table class="ms-table">
+          <thead>
+            <tr>
+              <th>事项／来源</th>
+              <th>涉及科目</th>
+              <th class="ms-num-th">金额</th>
+              <th>方向</th>
+              <th>错报类型</th>
+              <th>状态</th>
+              <th>重要性分类</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="ms-tbody"></tbody>
+        </table>
+      </div>
+      <div class="ms-totals" id="ms-totals"></div>
+      <div id="ms-conclusion"></div>
+    </div>
+
     <!-- 导出 -->
     <div class="export-bar">
       <button class="btn-secondary" id="btn-export-md">导出 Markdown</button>
       <button class="btn-secondary" id="btn-export-json">导出 JSON</button>
     </div>
 
+  </section>
+
+  <!-- 分析性程序结果 -->
+  <section class="ap-results-section" id="ap-results-section" hidden aria-label="分析性程序结果">
+    <div class="ap-results-header">
+      <h2 class="section-heading">分析性程序结果</h2>
+    </div>
+    <div class="ap-tabs" id="ap-tabs">
+      <button class="ap-tab ap-tab-active" data-ap-tab="changes">变动分析</button>
+      <button class="ap-tab" data-ap-tab="ratios">财务比率</button>
+      <button class="ap-tab" data-ap-tab="alerts">异常预警 <span id="ap-alert-count" class="ap-alert-count"></span></button>
+    </div>
+    <div class="ap-tab-panel" id="ap-panel-changes">
+      <div id="ap-changes-content"></div>
+    </div>
+    <div class="ap-tab-panel" id="ap-panel-ratios" hidden>
+      <div id="ap-ratios-content"></div>
+    </div>
+    <div class="ap-tab-panel" id="ap-panel-alerts" hidden>
+      <div id="ap-alerts-content"></div>
+    </div>
+  </section>
+
+  <!-- 会计分录测试（JET）结果 -->
+  <section class="ap-results-section" id="jet-results-section" hidden aria-label="会计分录测试结果">
+    <div class="ap-results-header">
+      <h2 class="section-heading">会计分录测试结果</h2>
+    </div>
+    <div class="ap-tabs jet-tabs" id="jet-tabs">
+      <button class="ap-tab jet-tab ap-tab-active" data-jet-tab="findings">异常凭证清单 <span id="jet-alert-count" class="ap-alert-count"></span></button>
+      <button class="ap-tab jet-tab" data-jet-tab="summary">汇总统计</button>
+    </div>
+    <div class="ap-tab-panel" id="jet-panel-findings">
+      <div id="jet-findings-content"></div>
+    </div>
+    <div class="ap-tab-panel" id="jet-panel-summary" hidden>
+      <div id="jet-summary-content"></div>
+    </div>
   </section>
 
   <!-- 科目审计要点速查面板 -->
